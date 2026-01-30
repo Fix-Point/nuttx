@@ -463,31 +463,33 @@ static void sim_tty_interrupt(wdparm_t arg)
 {
   struct uart_dev_s *dev = (struct uart_dev_s *)arg;
   struct tty_priv_s *priv = dev->priv;
+  irqstate_t flags = uart_spinlock(dev, true);
 
-  if (priv->fd < 0)
+  if (priv->fd >= 0)
     {
-      return;
-    }
-
-  if (priv->txint)
-    {
+      if (priv->txint)
+        {
 #ifdef CONFIG_SIM_UART_DMA
-      uart_dmatxavail(dev);
+          uart_dmatxavail(dev);
 #else
-      uart_xmitchars(dev);
+          uart_xmitchars(dev);
 #endif
-    }
+        }
 
-  if (priv->rxint)
-    {
+      if (priv->rxint)
+        {
 #ifdef CONFIG_SIM_UART_DMA
-      uart_dmarxfree(dev);
+          uart_dmarxfree(dev);
 #else
-      uart_recvchars(dev);
+          uart_recvchars(dev);
 #endif
+        }
+
+      wd_start_next(&priv->wdog, SIM_UART_WDOG_DELAY, sim_tty_interrupt,
+                    arg);
     }
 
-  wd_start_next(&priv->wdog, SIM_UART_WDOG_DELAY, sim_tty_interrupt, arg);
+  uart_spinunlock(dev, true, flags);
 }
 
 /****************************************************************************
